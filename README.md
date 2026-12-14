@@ -100,11 +100,8 @@ the book, or for the author, the name is a link to it.
 ## Good to know
 
 - **The text never shrinks.** A quote is the same size whether it's five words or five hundred characters: a
-  little larger than your notes' text, and never under 19px. A long one gets a wider card where there's room. In a
-  narrow sidebar the card closes up first (less padding, the buttons become icons beside the credit), and for the
-  few that still don't fit, the words scroll while the author and book stay in view.
-
-  ![A long quote in the sidebar, closed up](screenshots/sidebar-long-dark.png)
+  little larger than your notes' text, and never under 19px. A long one gets a wider card where there's room, and
+  the whole quote is always shown: in a short pane the pane scrolls, never the words inside the card.
 - **One quote a day, and no repeats for a long time.** Mike's quotes go round once, in a shuffled order, before any
   comes back, which takes more than two years. Your own quotes take their turns in proportion to how many you have.
   Adding a quote doesn't change today's quote, or reshuffle the days that belong to Mike's.
