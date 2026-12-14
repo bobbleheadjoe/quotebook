@@ -1,7 +1,8 @@
 // Every quote, in the sidebar and as a main tab, with no sidebars, the left one, and both, at the window's
 // current size (shot.mjs and fit.mjs set 1204 x 642). Nothing may stick out of its pane, sit under the status bar,
-// or use text under 13px; the words may scroll only when the pane really is too short for them, and then the
-// author and book must still be in view.
+// or use text under 13px. A quote is always shown whole: when the pane is too short for the card, the pane
+// scrolls as a whole, and scrolled to the bottom the credit is clear of the status bar. The day on the top line
+// must fit beside the buttons on one line.
 const p = app.plugins.plugins['quotebook']; const lib = p.library; const { workspace } = app;
 if (lib.__quoteFor) lib.quoteFor = lib.__quoteFor;
 const real = lib.quoteFor.bind(lib);
@@ -35,19 +36,26 @@ for (const [where, left, right] of [['sidebar', false, true], ['sidebar', true, 
   const row = { where, left, right, pane: [Math.round(pane.width), Math.round(pane.height)], tight: 0, scroll: 0, scrollOver340: 0, longestThatFits: 0, shortestThatScrolls: 9999, textPx: null, smallestPx: 99, tallest: 0 };
   for (const q of all) {
     lib.quoteFor = () => q; card.browsing = null; card.render();
-    const el = card.el; const r = el.getBoundingClientRect(); const body = el.querySelector('.qb-body'); const foot = el.querySelector('.qb-foot').getBoundingClientRect();
-    const scrolls = body.scrollHeight - body.clientHeight > 1;
-    if (el.classList.contains('qb-tight')) row.tight++;
-    const sizes = [...el.querySelectorAll('.qb-eyebrow, .qb-text, .qb-author, .qb-source .qb-name, .qb-page, .qb-btn')].map((x) => parseFloat(getComputedStyle(x).fontSize));
+    view.scrollTop = 0;
+    const el = card.el; const r = el.getBoundingClientRect(); const foot = el.querySelector('.qb-foot').getBoundingClientRect();
+    const scrolls = view.scrollHeight - view.clientHeight > 1;
+    const sizes = [...el.querySelectorAll('.qb-eyebrow, .qb-text, .qb-author, .qb-source .qb-name, .qb-page, .qb-btn')].filter((x) => x.offsetParent !== null).map((x) => parseFloat(getComputedStyle(x).fontSize));
     row.textPx = parseFloat(getComputedStyle(el.querySelector('.qb-text')).fontSize);
     row.smallestPx = Math.min(row.smallestPx, ...sizes);
     row.tallest = Math.max(row.tallest, Math.round(r.height));
     if (scrolls) { row.scroll++; if (q.text.length > 340) row.scrollOver340++; row.shortestThatScrolls = Math.min(row.shortestThatScrolls, q.text.length); } else row.longestThatFits = Math.max(row.longestThatFits, q.text.length);
     const problems = [];
-    if (r.left < pane.left - 0.5 || r.right > pane.right + 0.5 || r.top < pane.top - 0.5 || r.bottom > pane.bottom + 0.5) problems.push('card sticks out of its pane');
+    if (r.left < pane.left - 0.5 || r.right > pane.right + 0.5 || r.top < pane.top - 0.5) problems.push('card sticks out of its pane');
+    if (!scrolls && r.bottom > pane.bottom + 0.5) problems.push('card cut off with no way to scroll');
     if (foot.bottom > r.bottom + 0.5 || foot.top < r.top) problems.push('credit or buttons outside the card');
-    if (status && foot.bottom > status.top && foot.right > status.left && r.bottom > status.top) problems.push('under the status bar');
-    if (el.scrollWidth > el.clientWidth + 1 || body.scrollWidth > body.clientWidth + 1) problems.push('sideways overflow');
+    const head = el.querySelector('.qb-head'), eb = el.querySelector('.qb-eyebrow');
+    if (head && head.getBoundingClientRect().height > 34) problems.push('top line wraps');
+    if (eb && eb.scrollWidth > eb.clientWidth + 1) problems.push('the day is cut off');
+    view.scrollTop = view.scrollHeight;
+    const footEnd = el.querySelector('.qb-foot').getBoundingClientRect();
+    if (status && footEnd.bottom > status.top && footEnd.right > status.left && pane.bottom > status.top) problems.push('under the status bar');
+    view.scrollTop = 0;
+    if (el.scrollWidth > el.clientWidth + 1 || view.scrollWidth > view.clientWidth + 1) problems.push('sideways overflow');
     if (Math.min(...sizes) < 13) problems.push('text under 13px');
     for (const b of el.querySelectorAll('.qb-btn')) { const br = b.getBoundingClientRect(); if (br.right > r.right + 0.5 || br.bottom > r.bottom + 0.5) problems.push('a button sticks out'); }
     if (problems.length) out.bad.push({ where, left, right, chars: q.text.length, problems: [...new Set(problems)] });

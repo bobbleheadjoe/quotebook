@@ -25,7 +25,6 @@ export class QuoteCard {
 	readonly el: HTMLElement;
 	/** The quote "Another" landed on; null while the card shows the day's own. */
 	private browsing: string | null = null;
-	private watcher: ResizeObserver | null = null;
 
 	constructor(
 		private plugin: QuotebookPlugin,
@@ -39,7 +38,6 @@ export class QuoteCard {
 
 	destroy(): void {
 		this.plugin.cards.delete(this);
-		this.watcher?.disconnect();
 	}
 
 	private date(): string {
@@ -91,14 +89,12 @@ export class QuoteCard {
 
 	private draw(): void {
 		const { el, plugin } = this;
-		this.watcher?.disconnect();
 		el.empty();
 		el.toggleClass("qb-theme-font", plugin.settings.font === "theme");
 		el.toggleClass("qb-in-note", !this.opts.eyebrow);
 		// Until the vault has been read for the reader's own quotes, wait rather than show one quote and swap it.
 		const waiting = !plugin.library.scanned && plugin.settings.source !== "mike";
 		el.toggleClass("qb-waiting", waiting);
-		el.removeClass("qb-tight");
 		if (waiting) return;
 		const q = this.current();
 		el.toggleClass("qb-is-empty", !q);
@@ -113,24 +109,28 @@ export class QuoteCard {
 			this.browsing = null;
 			this.render(true);
 		};
+		// In the sidebar or a tab, the top line holds the day (or, after "Another", the way back to today's) and the
+		// buttons, as small icons, so the quote and its credit get the whole width below.
+		let head: HTMLElement | null = null;
 		if (this.opts.eyebrow) {
-			// The line above the quote says which day it is, or, after "Another", is the way back to today's.
+			head = el.createDiv({ cls: "qb-head" });
 			if (this.browsing) {
-				const b = el.createEl("button", { cls: "qb-eyebrow qb-back", attr: { type: "button", "aria-label": "Back to today’s quote" } });
+				const b = head.createEl("button", { cls: "qb-eyebrow qb-back", attr: { type: "button", "aria-label": "Back to today’s quote" } });
 				setIcon(b.createSpan({ cls: "qb-btn-icon" }), "arrow-left");
 				b.createSpan({ text: "Today’s quote" });
 				b.addEventListener("click", back);
 			} else {
-				el.createDiv({ cls: "qb-eyebrow", text: window.moment(this.date(), "YYYY-MM-DD").format("dddd, MMMM D") });
+				const day = window.moment(this.date(), "YYYY-MM-DD");
+				const eyebrow = head.createDiv({ cls: "qb-eyebrow", attr: { "aria-label": day.format("dddd, MMMM D") } });
+				eyebrow.createSpan({ cls: "qb-day-long", text: day.format("dddd, MMMM D") });
+				eyebrow.createSpan({ cls: "qb-day-short", text: day.format("ddd, MMM D") });
 			}
 		}
 
-		// The opening mark sits outside the part that scrolls, so it never fades or scrolls away with the words.
+		// The whole quote, always: a card is as tall as its words, and a pane too short for it scrolls as a whole.
 		const quote = el.createDiv({ cls: "qb-quote", attr: { "aria-live": "polite" } });
-		quote.createSpan({ cls: "qb-mark", text: "“", attr: { "aria-hidden": "true" } });
-		const body = quote.createDiv({ cls: "qb-body" });
 		// A div, not a <blockquote>: themes and snippets give blockquotes borders and quote marks of their own.
-		body.createDiv({ cls: "qb-text", text: typeset(q.text), attr: { role: "blockquote" } });
+		quote.createDiv({ cls: "qb-text", text: typeset(q.text), attr: { role: "blockquote" } });
 
 		const foot = el.createDiv({ cls: "qb-foot" });
 		const by = foot.createDiv({ cls: "qb-by" });
@@ -143,7 +143,7 @@ export class QuoteCard {
 		}
 
 		if (this.opts.buttons) {
-			const actions = foot.createDiv({ cls: "qb-actions" });
+			const actions = (head ?? foot).createDiv({ cls: "qb-actions" });
 			if (this.browsing && !this.opts.eyebrow) {
 				const label = this.opts.date && this.opts.date !== plugin.today() ? "That day’s quote" : "Today’s quote";
 				this.button(actions, "undo-2", label, `Back to ${label.toLowerCase()}`, back);
@@ -164,21 +164,6 @@ export class QuoteCard {
 			});
 		}
 
-		// A long quote in a short pane: first the card closes up (less padding, the buttons beside the credit as
-		// icons) with the words the same size. If that still isn't enough, the words scroll, the credit stays in
-		// view, and a soft fade at the bottom says there's more. A card in a note is as tall as it needs to be.
-		if (this.opts.eyebrow) {
-			const fade = () => body.toggleClass("qb-more", body.scrollHeight - body.clientHeight - body.scrollTop > 4);
-			const fit = () => {
-				el.removeClass("qb-tight");
-				if (body.scrollHeight - body.clientHeight > 1) el.addClass("qb-tight");
-				fade();
-			};
-			body.addEventListener("scroll", fade, { passive: true });
-			this.watcher = new (this.win().ResizeObserver)(fit);
-			if (el.parentElement) this.watcher.observe(el.parentElement);
-			fit();
-		}
 	}
 
 	/** A name that links to its note when the vault has one, and is plain text when it doesn't. */

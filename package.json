@@ -1,6 +1,6 @@
 {
 	"name": "quotebook",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "A quote a day in Obsidian, from Mike Schmitz's book notes and your own.",
 	"main": "main.js",
 	"scripts": {

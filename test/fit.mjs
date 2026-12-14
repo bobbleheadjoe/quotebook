@@ -15,6 +15,6 @@ ws.close();
 if (r.exceptionDetails) { console.log("EXCEPTION: " + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)); process.exit(1); }
 const v = r.result.value;
 console.log(`window ${v.window.join(" x ")}, ${v.quotes} quotes`);
-for (const l of v.layouts) console.log(`${l.where.padEnd(7)} left ${l.left ? "open  " : "closed"} right ${l.right ? "open  " : "closed"} pane ${l.pane.join("x").padEnd(8)} quote text ${l.textPx}px, smallest text ${l.smallestPx}px, tallest card ${l.tallest}px, ${l.tight} closed up, ${l.scroll} scroll (${l.scrollOver340} of them over 340 characters; longest that fits ${l.longestThatFits}, shortest that scrolls ${l.shortestThatScrolls === 9999 ? "none" : l.shortestThatScrolls})`);
+for (const l of v.layouts) console.log(`${l.where.padEnd(7)} left ${l.left ? "open  " : "closed"} right ${l.right ? "open  " : "closed"} pane ${l.pane.join("x").padEnd(8)} quote text ${l.textPx}px, smallest text ${l.smallestPx}px, tallest card ${l.tallest}px, ${l.scroll} make the pane scroll (${l.scrollOver340} of them over 340 characters; longest that fits ${l.longestThatFits}, shortest that scrolls ${l.shortestThatScrolls === 9999 ? "none" : l.shortestThatScrolls})`);
 console.log(v.bad.length ? "BAD:\n" + JSON.stringify(v.bad, null, 1) : "bad: none");
 process.exit(v.bad.length ? 1 : 0);

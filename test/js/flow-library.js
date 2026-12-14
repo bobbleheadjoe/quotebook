@@ -54,7 +54,7 @@ check('the view is in the right sidebar', leaf.getRoot() === workspace.rightSpli
 check('the card shows today’s quote', text() === show(first.text), [text(), first.text]);
 check('with the author', card().querySelector('.qb-author')?.textContent === show(first.author), card().querySelector('.qb-author')?.textContent);
 check('and the book', card().querySelector('.qb-source .qb-name')?.textContent === show(first.book), card().querySelector('.qb-source')?.textContent);
-check('the day is written above it', card().querySelector('.qb-eyebrow')?.textContent === window.moment(today).format('dddd, MMMM D'), card().querySelector('.qb-eyebrow')?.textContent);
+check('the day is written above it', card().querySelector('.qb-day-long')?.textContent === window.moment(today).format('dddd, MMMM D'), card().querySelector('.qb-day-long')?.textContent);
 const btn = (label) => [...card().querySelectorAll('button')].find((b) => b.textContent.includes(label));
 const seen = new Set([text()]);
 for (let i = 0; i < 12; i++) { btn('Another').click(); await wait(220); seen.add(text()); }
@@ -173,7 +173,7 @@ const fixedBefore = blockText(el);
 btn('Another').click(); await wait(220);
 p.today = () => window.moment(today).add(1, 'day').format('YYYY-MM-DD'); p.tick(); await wait(150);
 const next = lib.quoteFor(p.today());
-check('after midnight the sidebar moves to the new day’s quote', text() === show(next.text) && card().querySelector('.qb-eyebrow').textContent === window.moment(p.today()).format('dddd, MMMM D'), [text(), card().querySelector('.qb-eyebrow').textContent]);
+check('after midnight the sidebar moves to the new day’s quote', text() === show(next.text) && card().querySelector('.qb-day-long').textContent === window.moment(p.today()).format('dddd, MMMM D'), [text(), card().querySelector('.qb-day-long').textContent]);
 check('and it’s a different quote from yesterday’s', next.key !== first.key);
 check('the daily note keeps its own day’s quote', blockText(el) === fixedBefore, [blockText(el), fixedBefore]);
 p.today = realToday; p.day = ''; p.tick(); await wait(150);
