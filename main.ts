@@ -1,0 +1,309 @@
+import { App, Editor, HoverPopover, MarkdownRenderChild, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, debounce } from "obsidian";
+import { QuoteCard } from "./src/card";
+import { InsertStyle, copyText, insertText } from "./src/format";
+import { Library, MIKES, Source } from "./src/library";
+import { cleanTag } from "./src/parse";
+import { dayNumber } from "./src/pick";
+import { QuotebookView, VIEW_TYPE } from "./src/view";
+
+interface QuotebookSettings {
+	/** Whose quotes: Mike's and mine, only Mike's, or only mine. */
+	source: Source;
+	/** The tag that marks a line in the vault as a quote. */
+	tag: string;
+	font: "serif" | "theme";
+	insertAs: InsertStyle;
+	/** Set once the Quotebook has been opened for the first time in this vault. */
+	welcomed: boolean;
+}
+
+/** What's kept in data.json: the settings, and which quote each day got. */
+interface Saved extends QuotebookSettings {
+	shown?: Record<string, string>;
+}
+
+const DEFAULTS: QuotebookSettings = { source: "both", tag: "quote", font: "serif", insertAs: "quote", welcomed: false };
+
+/** The lines of a ```quotebook block: "date: 2026-12-25", "buttons: no". */
+function readOptions(source: string): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const line of source.split("\n")) {
+		const m = /^\s*([A-Za-z]+)\s*:\s*(.*?)\s*$/.exec(line);
+		if (m) out[m[1].toLowerCase()] = m[2];
+	}
+	return out;
+}
+
+export default class QuotebookPlugin extends Plugin {
+	settings: QuotebookSettings = { ...DEFAULTS };
+	library!: Library;
+	/** Every card on screen, so they can all follow a change. */
+	cards = new Set<QuoteCard>();
+	hoverPopover: HoverPopover | null = null;
+	private day = "";
+	/** Which quote each day got: "2026-12-25" -> a quote's short name. */
+	private shown: Record<string, string> = {};
+
+	async onload(): Promise<void> {
+		const saved = (await this.loadData()) as Partial<Saved> | null;
+		const { shown, ...settings } = saved ?? {};
+		this.settings = Object.assign({}, DEFAULTS, settings);
+		this.shown = shown && typeof shown === "object" ? shown : {};
+		this.day = this.today();
+		const rememberSoon = debounce(() => void this.save(), 1000, true);
+		this.library = new Library(
+			this.app,
+			() => ({ source: this.settings.source, tag: this.tag() }),
+			this.shown,
+			rememberSoon,
+			() => this.refresh(),
+		);
+
+		this.registerView(VIEW_TYPE, (leaf) => new QuotebookView(leaf, this));
+		this.registerHoverLinkSource("quotebook", { display: "Quotebook", defaultMod: true });
+		this.addRibbonIcon("quote", "Quotebook", () => void this.open());
+		this.addCommand({ id: "open", name: "Open Quotebook", callback: () => void this.open() });
+		this.addCommand({ id: "insert", name: "Insert today's quote", editorCallback: (editor, ctx) => this.insert(editor, ctx.file?.path ?? "") });
+		this.addCommand({ id: "copy", name: "Copy today's quote", callback: () => void this.copy() });
+		this.addSettingTab(new QuotebookSettingTab(this.app, this));
+
+		this.registerMarkdownCodeBlockProcessor("quotebook", (source, el, ctx) => {
+			const opts = readOptions(source);
+			const wrap = el.createDiv({ cls: "qb-block" });
+			let date: string | undefined;
+			let unread = "";
+			if (opts.date && opts.date.toLowerCase() !== "today") {
+				if (Number.isFinite(dayNumber(opts.date))) date = opts.date;
+				else unread = opts.date;
+			} else if (!opts.date) {
+				date = this.dateOfNote(ctx.sourcePath) ?? undefined;
+			}
+			const card = new QuoteCard(this, wrap, { date, sourcePath: ctx.sourcePath, eyebrow: false, buttons: !/^(no|off|false|hide)$/i.test(opts.buttons ?? "") });
+			if (unread) wrap.createDiv({ cls: "qb-note", text: `“${unread}” isn’t a date Quotebook can read (write it like 2026-12-25), so this is today’s quote.` });
+			const child = new MarkdownRenderChild(wrap);
+			child.onunload = () => card.destroy();
+			ctx.addChild(child);
+		});
+
+		this.app.workspace.onLayoutReady(() => void this.start(saved === null));
+		// The day turns over while Obsidian is open.
+		this.registerInterval(window.setInterval(() => this.tick(), 30 * 1000));
+	}
+
+	private async start(firstRun: boolean): Promise<void> {
+		const { vault, metadataCache } = this.app;
+		await this.library.scanAll();
+		this.refresh();
+		this.registerEvent(metadataCache.on("changed", (file, data, cache) => void this.library.scanFile(file, data, cache)));
+		// A book's note appearing, moving or going changes whether its title is a link.
+		const relink = debounce(() => this.refresh(), 400, true);
+		this.registerEvent(
+			vault.on("create", (f) => {
+				if (f instanceof TFile && f.extension === "md") relink();
+			}),
+		);
+		this.registerEvent(
+			vault.on("delete", (f) => {
+				this.library.forget(f.path);
+				relink();
+			}),
+		);
+		this.registerEvent(
+			vault.on("rename", (f, old) => {
+				this.library.forget(old);
+				if (f instanceof TFile) void this.library.scanFile(f);
+				relink();
+			}),
+		);
+		// A vault still being indexed when Obsidian opened: look once more when that's finished.
+		const ref = metadataCache.on("resolved", () => {
+			metadataCache.offref(ref);
+			void this.library.scanAll();
+		});
+		this.registerEvent(ref);
+
+		if (firstRun || !this.settings.welcomed) {
+			this.settings.welcomed = true;
+			await this.save();
+			await this.open(!Platform.isMobile);
+		}
+	}
+
+	today(): string {
+		return window.moment().format("YYYY-MM-DD");
+	}
+
+	tag(): string {
+		return cleanTag(this.settings.tag);
+	}
+
+	private tick(): void {
+		const now = this.today();
+		if (now === this.day) return;
+		this.day = now;
+		for (const card of this.cards) card.newDay();
+	}
+
+	/** Redraw every card: the quotes on hand, a setting, or a book's note changed. */
+	refresh(): void {
+		for (const card of this.cards) card.render();
+	}
+
+	private async save(): Promise<void> {
+		const data: Saved = { ...this.settings, shown: this.shown };
+		await this.saveData(data);
+	}
+
+	async saveSettings(): Promise<void> {
+		await this.save();
+		this.library.reset();
+		this.refresh();
+	}
+
+	/** The Quotebook lives in the right sidebar, beside whatever is being worked on. */
+	async open(reveal = true): Promise<void> {
+		const { workspace } = this.app;
+		let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+		if (!leaf) {
+			const made = workspace.getRightLeaf(false);
+			if (!made) return;
+			leaf = made;
+			await leaf.setViewState({ type: VIEW_TYPE, active: reveal });
+		}
+		if (reveal) await workspace.revealLeaf(leaf);
+	}
+
+	/** The day a note is about, when its name is a date (a daily note): its block shows that day's quote. */
+	dateOfNote(path: string): string | null {
+		const base = (path.split("/").pop() ?? "").replace(/\.md$/i, "");
+		const iso = /\d{4}-\d{2}-\d{2}/.exec(base)?.[0];
+		if (iso && Number.isFinite(dayNumber(iso))) return iso;
+		const m = window.moment(base, this.dailyFormat(), true);
+		return m.isValid() ? m.format("YYYY-MM-DD") : null;
+	}
+
+	private dailyFormat(): string {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const app = this.app as any;
+		const periodic = app.plugins?.getPlugin?.("periodic-notes")?.settings?.daily;
+		if (periodic?.enabled && periodic.format) return periodic.format as string;
+		return (app.internalPlugins?.getPluginById?.("daily-notes")?.instance?.options?.format as string) || "YYYY-MM-DD";
+	}
+
+	private insert(editor: Editor, sourcePath: string): void {
+		const q = this.library.quoteFor(this.today());
+		if (!q) {
+			new Notice(`No quotes yet. Tag a line #${this.tag()} and it joins the Quotebook.`);
+			return;
+		}
+		const linked = q.isBook && !!this.app.metadataCache.getFirstLinkpathDest(q.path ?? q.book, sourcePath);
+		const text = insertText(q, this.settings.insertAs, linked);
+		if (editor.somethingSelected()) {
+			editor.replaceSelection(text);
+			return;
+		}
+		// On an empty line it goes right there; otherwise below the line the cursor is on, never in the middle of it.
+		const at = editor.getCursor();
+		const line = editor.getLine(at.line);
+		const lead = line.trim() === "" ? "" : "\n\n";
+		const where = lead ? { line: at.line, ch: line.length } : { line: at.line, ch: 0 };
+		editor.replaceRange(lead + text, where, lead ? where : { line: at.line, ch: line.length });
+		const added = (lead + text).split("\n");
+		editor.setCursor({ line: where.line + added.length - 1, ch: 0 });
+	}
+
+	private async copy(): Promise<void> {
+		const q = this.library.quoteFor(this.today());
+		if (!q) {
+			new Notice(`No quotes yet. Tag a line #${this.tag()} and it joins the Quotebook.`);
+			return;
+		}
+		await navigator.clipboard.writeText(copyText(q));
+		new Notice("Today’s quote is on your clipboard.");
+	}
+}
+
+class QuotebookSettingTab extends PluginSettingTab {
+	constructor(
+		app: App,
+		private plugin: QuotebookPlugin,
+	) {
+		super(app, plugin);
+	}
+
+	display(): void {
+		const { containerEl, plugin } = this;
+		containerEl.empty();
+		const mine = plugin.library.mineCount();
+		const tag = plugin.tag();
+
+		const from = document.createDocumentFragment();
+		from.appendText(`Mike’s are ${MIKES.length} quotes from the books he’s read. His book notes come with `);
+		from.createEl("a", { text: "LifeHQ", href: "https://lifehq.practicalpkm.com" });
+		from.appendText(`. Yours are the lines tagged #${tag} in this vault: ${mine === 0 ? "none yet" : mine === 1 ? "1 so far" : `${mine} so far`}.`);
+		new Setting(containerEl)
+			.setName("Quotes from")
+			.setDesc(from)
+			.addDropdown((d) =>
+				d
+					.addOption("both", "Mike’s and mine")
+					.addOption("mike", "Only Mike’s")
+					.addOption("mine", "Only mine")
+					.setValue(plugin.settings.source)
+					.onChange(async (v) => {
+						plugin.settings.source = v as Source;
+						await plugin.saveSettings();
+					}),
+			);
+
+		const rescan = debounce(
+			async () => {
+				await plugin.library.scanAll();
+				this.display();
+			},
+			700,
+			true,
+		);
+		new Setting(containerEl)
+			.setName("Your quote tag")
+			.setDesc(`Put this tag on any line to add it to the Quotebook, like: - “The words you want to keep.” [[Who said it]] #${tag}`)
+			.addText((t) =>
+				t
+					.setPlaceholder(DEFAULTS.tag)
+					.setValue(plugin.settings.tag)
+					.onChange(async (v) => {
+						plugin.settings.tag = cleanTag(v);
+						await plugin.saveSettings();
+						rescan();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Typeface")
+			.setDesc("The quote is set in a book serif. Pick the other option to use the same font as your notes.")
+			.addDropdown((d) =>
+				d
+					.addOption("serif", "Book serif")
+					.addOption("theme", "Same as my notes")
+					.setValue(plugin.settings.font)
+					.onChange(async (v) => {
+						plugin.settings.font = v as "serif" | "theme";
+						await plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Insert as")
+			.setDesc("How “Insert today’s quote” writes the quote into a note.")
+			.addDropdown((d) =>
+				d
+					.addOption("quote", "A quote (>)")
+					.addOption("callout", "A quote callout")
+					.setValue(plugin.settings.insertAs)
+					.onChange(async (v) => {
+						plugin.settings.insertAs = v as InsertStyle;
+						await plugin.saveSettings();
+					}),
+			);
+	}
+}

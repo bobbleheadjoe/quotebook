@@ -1,0 +1,10 @@
+{
+	"id": "quotebook",
+	"name": "Quotebook",
+	"version": "0.1.0",
+	"minAppVersion": "1.5.0",
+	"description": "A quote a day from the books Mike Schmitz has read, on a card worth looking at. Any line you tag #quote joins the mix.",
+	"author": "Mike Schmitz",
+	"authorUrl": "https://practicalpkm.com",
+	"isDesktopOnly": false
+}
