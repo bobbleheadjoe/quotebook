@@ -1,6 +1,7 @@
-// Setup for test/shot.mjs. ARGS: { theme, note, mode, left, right, where: "sidebar"|"tab", quote, browse, empty, hover }
+// Setup for test/shot.mjs. ARGS: { theme, note, mode, left, right, where: "sidebar"|"tab", quote, browse, empty, hover, today }
 if (ARGS.theme !== 'keep') app.changeTheme(ARGS.theme ?? 'obsidian');
 const p = app.plugins.plugins['quotebook'];
+if (ARGS.today) p.today = () => ARGS.today; // the pictures' own date
 const { workspace } = app;
 const roots = []; workspace.iterateRootLeaves((l) => roots.push(l));
 let main = roots.find((l) => l.view.getViewType() !== 'quotebook') ?? workspace.getLeaf('tab');

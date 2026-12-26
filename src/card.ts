@@ -3,6 +3,7 @@ import { Keymap, setIcon } from "obsidian";
 import type QuotebookPlugin from "../main";
 import { copyText } from "./format";
 import type { Quote } from "./library";
+import { moment } from "./moment";
 import { typeset } from "./parse";
 
 export interface CardOptions {
@@ -120,7 +121,7 @@ export class QuoteCard {
 				b.createSpan({ text: "Today’s quote" });
 				b.addEventListener("click", back);
 			} else {
-				const day = window.moment(this.date(), "YYYY-MM-DD");
+				const day = moment(this.date(), "YYYY-MM-DD");
 				const eyebrow = head.createDiv({ cls: "qb-eyebrow", attr: { "aria-label": day.format("dddd, MMMM D") } });
 				eyebrow.createSpan({ cls: "qb-day-long", text: day.format("dddd, MMMM D") });
 				eyebrow.createSpan({ cls: "qb-day-short", text: day.format("ddd, MMM D") });

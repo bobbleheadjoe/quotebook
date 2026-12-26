@@ -3,8 +3,19 @@ import { QuoteCard } from "./src/card";
 import { InsertStyle, copyText, insertText } from "./src/format";
 import { Library, MIKES, Source } from "./src/library";
 import { cleanTag } from "./src/parse";
+import { moment } from "./src/moment";
 import { dayNumber } from "./src/pick";
 import { QuotebookView, VIEW_TYPE } from "./src/view";
+
+/** The parts of Obsidian outside its public API that say how daily notes are named. */
+interface AppInternals {
+	plugins?: {
+		getPlugin?(id: string): { settings?: { daily?: { enabled?: boolean; format?: string } } } | null | undefined;
+	};
+	internalPlugins?: {
+		getPluginById?(id: string): { instance?: { options?: { format?: string } } } | null | undefined;
+	};
+}
 
 interface QuotebookSettings {
 	/** Whose quotes: Mike's and mine, only Mike's, or only mine. */
@@ -130,7 +141,7 @@ export default class QuotebookPlugin extends Plugin {
 	}
 
 	today(): string {
-		return window.moment().format("YYYY-MM-DD");
+		return moment().format("YYYY-MM-DD");
 	}
 
 	tag(): string {
@@ -178,16 +189,30 @@ export default class QuotebookPlugin extends Plugin {
 		const base = (path.split("/").pop() ?? "").replace(/\.md$/i, "");
 		const iso = /\d{4}-\d{2}-\d{2}/.exec(base)?.[0];
 		if (iso && Number.isFinite(dayNumber(iso))) return iso;
-		const m = window.moment(base, this.dailyFormat(), true);
+		const m = moment(base, this.dailyFormat(), true);
 		return m.isValid() ? m.format("YYYY-MM-DD") : null;
 	}
 
 	private dailyFormat(): string {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const app = this.app as any;
+		const app = this.app as App & AppInternals;
 		const periodic = app.plugins?.getPlugin?.("periodic-notes")?.settings?.daily;
-		if (periodic?.enabled && periodic.format) return periodic.format as string;
-		return (app.internalPlugins?.getPluginById?.("daily-notes")?.instance?.options?.format as string) || "YYYY-MM-DD";
+		if (periodic?.enabled && periodic.format) return periodic.format;
+		return app.internalPlugins?.getPluginById?.("daily-notes")?.instance?.options?.format || "YYYY-MM-DD";
+	}
+
+	/** On an empty line it goes right there; otherwise below the line the cursor is on, never in the middle of it. */
+	private put(editor: Editor, text: string): void {
+		if (editor.somethingSelected()) {
+			editor.replaceSelection(text);
+			return;
+		}
+		const at = editor.getCursor();
+		const line = editor.getLine(at.line);
+		const lead = line.trim() === "" ? "" : "\n\n";
+		const where = lead ? { line: at.line, ch: line.length } : { line: at.line, ch: 0 };
+		editor.replaceRange(lead + text, where, lead ? where : { line: at.line, ch: line.length });
+		const added = (lead + text).split("\n");
+		editor.setCursor({ line: where.line + added.length - 1, ch: 0 });
 	}
 
 	private insert(editor: Editor, sourcePath: string): void {
@@ -197,19 +222,7 @@ export default class QuotebookPlugin extends Plugin {
 			return;
 		}
 		const linked = q.isBook && !!this.app.metadataCache.getFirstLinkpathDest(q.path ?? q.book, sourcePath);
-		const text = insertText(q, this.settings.insertAs, linked);
-		if (editor.somethingSelected()) {
-			editor.replaceSelection(text);
-			return;
-		}
-		// On an empty line it goes right there; otherwise below the line the cursor is on, never in the middle of it.
-		const at = editor.getCursor();
-		const line = editor.getLine(at.line);
-		const lead = line.trim() === "" ? "" : "\n\n";
-		const where = lead ? { line: at.line, ch: line.length } : { line: at.line, ch: 0 };
-		editor.replaceRange(lead + text, where, lead ? where : { line: at.line, ch: line.length });
-		const added = (lead + text).split("\n");
-		editor.setCursor({ line: where.line + added.length - 1, ch: 0 });
+		this.put(editor, insertText(q, this.settings.insertAs, linked));
 	}
 
 	private async copy(): Promise<void> {
@@ -237,7 +250,7 @@ class QuotebookSettingTab extends PluginSettingTab {
 		const mine = plugin.library.mineCount();
 		const tag = plugin.tag();
 
-		const from = document.createDocumentFragment();
+		const from = createFragment();
 		from.appendText(`Mike’s are ${MIKES.length} quotes from the books he’s read. His book notes come with `);
 		from.createEl("a", { text: "LifeHQ", href: "https://lifehq.practicalpkm.com" });
 		from.appendText(`. Yours are the lines tagged #${tag} in this vault: ${mine === 0 ? "none yet" : mine === 1 ? "1 so far" : `${mine} so far`}.`);

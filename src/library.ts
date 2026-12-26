@@ -61,7 +61,7 @@ function names(value: unknown): string {
 }
 
 function frontmatterTags(cache: CachedMetadata): string[] {
-	const t = cache.frontmatter?.tags ?? cache.frontmatter?.tag;
+	const t: unknown = cache.frontmatter?.tags ?? cache.frontmatter?.tag;
 	const list = Array.isArray(t) ? t : typeof t === "string" ? t.split(/[,\s]+/) : [];
 	return list.map((x) => String(x).replace(/^#/, "").toLowerCase());
 }
