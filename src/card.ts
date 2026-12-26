@@ -84,8 +84,8 @@ export class QuoteCard {
 	}
 
 	/** The window the card is in: a note can be dragged out into a window of its own. */
-	private win(): Window & typeof globalThis {
-		return (this.el.win ?? window) as Window & typeof globalThis;
+	private win(): Window & typeof window {
+		return (this.el.win ?? window) as Window & typeof window;
 	}
 
 	private draw(): void {
