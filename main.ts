@@ -1,4 +1,5 @@
-import { App, Editor, HoverPopover, MarkdownRenderChild, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, debounce } from "obsidian";
+import { App, Editor, HoverPopover, MarkdownRenderChild, Notice, Platform, Plugin, PluginSettingTab, TFile, debounce } from "obsidian";
+import type { Setting, SettingDefinitionItem } from "obsidian";
 import { QuoteCard } from "./src/card";
 import { InsertStyle, copyText, insertText } from "./src/format";
 import { Library, MIKES, Source } from "./src/library";
@@ -244,9 +245,9 @@ class QuotebookSettingTab extends PluginSettingTab {
 		super(app, plugin);
 	}
 
-	display(): void {
-		const { containerEl, plugin } = this;
-		containerEl.empty();
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		// Always read the settings through the plugin, never from a copy taken here: Obsidian keeps what this returns.
+		const plugin = this.plugin;
 		const mine = plugin.library.mineCount();
 		const tag = plugin.tag();
 
@@ -254,69 +255,82 @@ class QuotebookSettingTab extends PluginSettingTab {
 		from.appendText(`Mike’s are ${MIKES.length} quotes from the books he’s read. His book notes come with `);
 		from.createEl("a", { text: "LifeHQ", href: "https://lifehq.practicalpkm.com" });
 		from.appendText(`. Yours are the lines tagged #${tag} in this vault: ${mine === 0 ? "none yet" : mine === 1 ? "1 so far" : `${mine} so far`}.`);
-		new Setting(containerEl)
-			.setName("Quotes from")
-			.setDesc(from)
-			.addDropdown((d) =>
-				d
-					.addOption("both", "Mike’s and mine")
-					.addOption("mike", "Only Mike’s")
-					.addOption("mine", "Only mine")
-					.setValue(plugin.settings.source)
-					.onChange(async (v) => {
-						plugin.settings.source = v as Source;
-						await plugin.saveSettings();
-					}),
-			);
 
 		const rescan = debounce(
 			async () => {
 				await plugin.library.scanAll();
-				this.display();
+				this.update();
 			},
 			700,
 			true,
 		);
-		new Setting(containerEl)
-			.setName("Your quote tag")
-			.setDesc(`Put this tag on any line to add it to the Quotebook, like: - “The words you want to keep.” [[Who said it]] #${tag}`)
-			.addText((t) =>
-				t
-					.setPlaceholder(DEFAULTS.tag)
-					.setValue(plugin.settings.tag)
-					.onChange(async (v) => {
-						plugin.settings.tag = cleanTag(v);
-						await plugin.saveSettings();
-						rescan();
-					}),
-			);
 
-		new Setting(containerEl)
-			.setName("Typeface")
-			.setDesc("The quote is set in a book serif. Pick the other option to use the same font as your notes.")
-			.addDropdown((d) =>
-				d
-					.addOption("serif", "Book serif")
-					.addOption("theme", "Same as my notes")
-					.setValue(plugin.settings.font)
-					.onChange(async (v) => {
-						plugin.settings.font = v as "serif" | "theme";
-						await plugin.saveSettings();
-					}),
-			);
-
-		new Setting(containerEl)
-			.setName("Insert as")
-			.setDesc("How “Insert today’s quote” writes the quote into a note.")
-			.addDropdown((d) =>
-				d
-					.addOption("quote", "A quote (>)")
-					.addOption("callout", "A quote callout")
-					.setValue(plugin.settings.insertAs)
-					.onChange(async (v) => {
-						plugin.settings.insertAs = v as InsertStyle;
-						await plugin.saveSettings();
-					}),
-			);
+		return [
+			{
+				name: "Quotes from",
+				desc: from,
+				render: (setting: Setting) => {
+					setting.addDropdown((d) =>
+						d
+							.addOption("both", "Mike’s and mine")
+							.addOption("mike", "Only Mike’s")
+							.addOption("mine", "Only mine")
+							.setValue(plugin.settings.source)
+							.onChange(async (v) => {
+								plugin.settings.source = v as Source;
+								await plugin.saveSettings();
+							}),
+					);
+				},
+			},
+			{
+				name: "Your quote tag",
+				desc: `Put this tag on any line to add it to the Quotebook, like: - “The words you want to keep.” [[Who said it]] #${tag}`,
+				render: (setting: Setting) => {
+					setting.addText((t) =>
+						t
+							.setPlaceholder(DEFAULTS.tag)
+							.setValue(plugin.settings.tag)
+							.onChange(async (v) => {
+								plugin.settings.tag = cleanTag(v);
+								await plugin.saveSettings();
+								rescan();
+							}),
+					);
+				},
+			},
+			{
+				name: "Typeface",
+				desc: "The quote is set in a book serif. Pick the other option to use the same font as your notes.",
+				render: (setting: Setting) => {
+					setting.addDropdown((d) =>
+						d
+							.addOption("serif", "Book serif")
+							.addOption("theme", "Same as my notes")
+							.setValue(plugin.settings.font)
+							.onChange(async (v) => {
+								plugin.settings.font = v as "serif" | "theme";
+								await plugin.saveSettings();
+							}),
+					);
+				},
+			},
+			{
+				name: "Insert as",
+				desc: "How “Insert today’s quote” writes the quote into a note.",
+				render: (setting: Setting) => {
+					setting.addDropdown((d) =>
+						d
+							.addOption("quote", "A quote (>)")
+							.addOption("callout", "A quote callout")
+							.setValue(plugin.settings.insertAs)
+							.onChange(async (v) => {
+								plugin.settings.insertAs = v as InsertStyle;
+								await plugin.saveSettings();
+							}),
+					);
+				},
+			},
+		];
 	}
 }
