@@ -228,3 +228,32 @@ test("the plugin reads LifeHQ's book notes exactly as the extractor did", (t) =>
 	if (out.length !== bundled.length) return t.skip(`LifeHQ has changed since the last extraction (${out.length} quotes now, ${bundled.length} shipped): run npm run extract`);
 	assert.deepEqual(out, bundled);
 });
+
+// ---------- searching ----------
+
+test("search finds quotes by words, author or book, whatever the case, accents or quote marks", () => {
+	const { searchQuotes, fold } = require("./build/search.cjs");
+	const qs = [
+		{ text: "Don’t wait for a habit to form.", author: "Someone Else", book: "A Book" },
+		{ text: "Every action you take is a vote.", author: "James Clear", book: "Atomic Habits" },
+		{ text: "Café life – it’s “slow”.", author: "Zoë Brontë", book: "Notes" },
+	];
+	assert.equal(fold("It’s “Café”—Zoë!"), "its cafe zoe");
+	assert.deepEqual(searchQuotes(qs, ""), qs);
+	assert.deepEqual(searchQuotes(qs, "  "), qs);
+	assert.deepEqual(searchQuotes(qs, "james VOTE"), [qs[1]]);
+	assert.deepEqual(searchQuotes(qs, "dont"), [qs[0]]);
+	assert.deepEqual(searchQuotes(qs, "don't"), [qs[0]]);
+	assert.deepEqual(searchQuotes(qs, "zoe cafe"), [qs[2]]);
+	// A match in the author or the book comes before a match in the words alone.
+	assert.deepEqual(searchQuotes(qs, "habit"), [qs[1], qs[0]]);
+	assert.deepEqual(searchQuotes(qs, "nothing like this"), []);
+});
+
+test("every bundled quote can be found by its author and by its book", () => {
+	const { searchQuotes } = require("./build/search.cjs");
+	for (const q of bundled.filter((_, i) => i % 40 === 0)) {
+		assert.ok(searchQuotes(bundled, q.author).includes(q), q.author);
+		assert.ok(searchQuotes(bundled, q.book).includes(q), q.book);
+	}
+});

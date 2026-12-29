@@ -33,6 +33,10 @@ Nothing in a real vault is touched, and the window never appears or takes the ke
    - `node test/flow.mjs 9402 test/js/flow-fresh.js` on **Fresh**, straight after its first launch (23 checks): the
      Quotebook opens itself with a quote; no dead links; a block and Insert in a new note; "Only mine" with nothing
      tagged; the first quote of your own; closed stays closed.
+   - `node test/flow.mjs 9402 test/js/flow-search.js` on a vault of made-up notes (27 checks; the notes it expects
+     are named at the top of the file): **Search quotes** finds the reader's own quotes and Mike's by words, author
+     or book; picking one shows it on the card, opening the sidebar if it was closed; the way back, Another and
+     today's quote are unchanged; "Quotes from" decides what is searched.
    - `node test/fit.mjs 9402` shows every quote at 1204 x 642 in the sidebar and as a main tab, with no sidebars,
      the left one, and both. `bad` must be `none`: nothing may stick out of its pane, sit under the status bar, or
      use text under 13px. It also reports how many quotes needed the closed-up layout and how many scroll.

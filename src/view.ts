@@ -33,6 +33,10 @@ export class QuotebookView extends ItemView {
 		this.card = new QuoteCard(this.plugin, stage, { sourcePath: "", eyebrow: true, buttons: true });
 	}
 
+	show(key: string): void {
+		this.card?.show(key);
+	}
+
 	async onClose(): Promise<void> {
 		this.card?.destroy();
 		this.card = null;

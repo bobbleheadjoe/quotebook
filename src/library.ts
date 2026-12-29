@@ -195,6 +195,11 @@ export class Library {
 		return this.getPool().byKey.size;
 	}
 
+	/** Every quote on hand, Mike's first. */
+	all(): Quote[] {
+		return [...this.getPool().byKey.values()];
+	}
+
 	get(key: string): Quote | null {
 		return this.getPool().byKey.get(key) ?? null;
 	}

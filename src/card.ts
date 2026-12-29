@@ -61,6 +61,12 @@ export class QuoteCard {
 		return lib.quoteFor(this.date());
 	}
 
+	/** Show one particular quote (the one picked in "Search quotes"), with the same way back as after "Another". */
+	show(key: string): void {
+		this.browsing = this.plugin.library.quoteFor(this.date())?.key === key ? null : key;
+		this.render(true);
+	}
+
 	private another(): void {
 		const others = this.plugin.library.others(this.date());
 		if (!others.length) return;

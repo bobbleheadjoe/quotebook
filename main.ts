@@ -1,6 +1,7 @@
 import { App, Editor, HoverPopover, MarkdownRenderChild, Notice, Platform, Plugin, PluginSettingTab, TFile, debounce } from "obsidian";
 import type { Setting, SettingDefinitionItem } from "obsidian";
 import { QuoteCard } from "./src/card";
+import { QuoteSearchModal } from "./src/find";
 import { InsertStyle, copyText, insertText } from "./src/format";
 import { Library, MIKES, Source } from "./src/library";
 import { cleanTag } from "./src/parse";
@@ -77,6 +78,7 @@ export default class QuotebookPlugin extends Plugin {
 		this.addCommand({ id: "open", name: "Open Quotebook", callback: () => void this.open() });
 		this.addCommand({ id: "insert", name: "Insert today's quote", editorCallback: (editor, ctx) => this.insert(editor, ctx.file?.path ?? "") });
 		this.addCommand({ id: "copy", name: "Copy today's quote", callback: () => void this.copy() });
+		this.addCommand({ id: "search", name: "Search quotes", callback: () => this.search() });
 		this.addSettingTab(new QuotebookSettingTab(this.app, this));
 
 		this.registerMarkdownCodeBlockProcessor("quotebook", (source, el, ctx) => {
@@ -183,6 +185,23 @@ export default class QuotebookPlugin extends Plugin {
 			await leaf.setViewState({ type: VIEW_TYPE, active: reveal });
 		}
 		if (reveal) await workspace.revealLeaf(leaf);
+	}
+
+	private search(): void {
+		if (!this.library.size()) {
+			new Notice(`No quotes yet. Tag a line #${this.tag()} and it joins the Quotebook.`);
+			return;
+		}
+		new QuoteSearchModal(this).open();
+	}
+
+	/** Show one quote on the Quotebook's card in the sidebar. */
+	async showQuote(key: string): Promise<void> {
+		await this.open();
+		const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+		if (!leaf) return;
+		await leaf.loadIfDeferred();
+		if (leaf.view instanceof QuotebookView) leaf.view.show(key);
 	}
 
 	/** The day a note is about, when its name is a date (a daily note): its block shows that day's quote. */

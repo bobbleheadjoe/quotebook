@@ -51,6 +51,7 @@ Opened as a tab of its own, the card has room to spread out:
 ## Commands
 
 - **Open Quotebook**: shows the Quotebook in the right sidebar.
+- **Search quotes**: type any words, an author or a book, pick a quote, and it shows on the Quotebook's card.
 - **Insert today's quote**: writes today's quote where your cursor is (on an empty line), or just below the line
   you're on. It never lands in the middle of a sentence.
 
